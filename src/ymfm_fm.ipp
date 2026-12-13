@@ -1188,8 +1188,7 @@ fm_engine_base<RegisterType>::fm_engine_base(ymfm_interface &intf) :
 	m_total_clocks(0),
 	m_active_channels(ALL_CHANNELS),
 	m_modified_channels(ALL_CHANNELS),
-	m_prepare_count(0),
-	m_csm_keyoff(0)
+	m_prepare_count(0)
 {
 	// inform the interface of their engine
 	m_intf.m_engine = this;
@@ -1291,18 +1290,24 @@ uint32_t fm_engine_base<RegisterType>::clock(uint32_t chanmask)
 		if (RegisterType::DYNAMIC_OPS)
 			assign_operators();
 
-		// call each channel to prepare
+		// call each channel to prepare; a CSM key on lasts one sample, so
+		// the channels it keys on now are prepared again on the next clock
+		// to key them off (found from the operators' key on state, so a
+		// restored state keys them off as well)
+		uint32_t csm_keyoff = 0;
 		m_active_channels = 0;
 		for (uint32_t chnum = 0; chnum < CHANNELS; chnum++)
 			if (bitfield(chanmask, chnum))
+			{
+				if (m_channel[chnum]->csm_keyon_live())
+					csm_keyoff |= 1 << chnum;
 				if (m_channel[chnum]->prepare())
 					m_active_channels |= 1 << chnum;
+			}
 
-		// reset the modified channels and prepare count; a CSM key on lasts
-		// one sample, so the channels it keyed on are prepared again on the
-		// next clock to key them off
-		m_modified_channels = m_csm_keyoff;
-		m_csm_keyoff = m_prepare_count = 0;
+		// reset the modified channels and prepare count
+		m_modified_channels = csm_keyoff;
+		m_prepare_count = 0;
 	}
 
 	// if the envelope clock divider is 1, just increment by 4;
@@ -1523,7 +1528,6 @@ void fm_engine_base<RegisterType>::engine_timer_expired(uint32_t tnum)
 			{
 				m_channel[chnum]->keyonoff(0xf, KEYON_CSM, chnum);
 				m_modified_channels |= 1 << chnum;
-				m_csm_keyoff |= 1 << chnum;
 			}
 
 	// reset

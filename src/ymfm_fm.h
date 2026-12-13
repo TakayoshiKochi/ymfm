@@ -187,6 +187,9 @@ public:
 	// prepare prior to clocking
 	bool prepare();
 
+	// is a CSM key on pending, to be keyed off at the next prepare?
+	bool csm_keyon_live() const { return bitfield(m_keyon_live, KEYON_CSM) != 0; }
+
 	// master clocking function
 	void clock(uint32_t env_counter, int32_t lfo_raw_pm);
 
@@ -278,6 +281,15 @@ public:
 
 	// prepare prior to clocking
 	bool prepare();
+
+	// is a CSM key on pending on any operator?
+	bool csm_keyon_live() const
+	{
+		for (auto op : m_op)
+			if (op != nullptr && op->csm_keyon_live())
+				return true;
+		return false;
+	}
 
 	// master clocking function
 	void clock(uint32_t env_counter, int32_t lfo_raw_pm);
@@ -450,7 +462,6 @@ protected:
 	uint32_t m_active_channels;      // mask of active channels (computed by prepare)
 	uint32_t m_modified_channels;    // mask of channels that have been modified
 	uint32_t m_prepare_count;        // counter to do periodic prepare sweeps
-	uint32_t m_csm_keyoff;           // channels keyed on by CSM: prepare them again on the next clock
 	RegisterType m_regs;             // register accessor
 	std::unique_ptr<fm_channel<RegisterType>> m_channel[CHANNELS]; // channel pointers
 	std::unique_ptr<fm_operator<RegisterType>> m_operator[OPERATORS]; // operator pointers
